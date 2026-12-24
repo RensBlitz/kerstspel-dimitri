@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>De Cryptowerkplaats van de Kerstman</title>
+<style>
+  :root { --nacht:#0b1d2a; --paneel:#12293b; --rand:#2b4a63; --goud:#f2c14e; --rood:#c8374a; --groen:#3fae6a; --tekst:#eef4f8; --zacht:#a9bfd0; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--nacht); color:var(--tekst); font:16px/1.5 system-ui,sans-serif; }
+  #sneeuw { position:fixed; inset:0; pointer-events:none; z-index:5; }
+  header { text-align:center; padding:28px 16px 8px; }
+  h1 { margin:0; color:var(--goud); font-family:Georgia,serif; font-size:2.2rem; }
+  header p { max-width:640px; margin:10px auto; color:var(--zacht); }
+  main { max-width:1100px; margin:0 auto; padding:16px; display:grid; grid-template-columns:260px 1fr; gap:20px; align-items:start; }
+  .paneel { background:var(--paneel); border:1px solid var(--rand); border-radius:14px; padding:20px; margin-bottom:16px; }
+  h2 { margin:0 0 8px; font-family:Georgia,serif; color:var(--goud); }
+  h3 { margin:0 0 8px; font-size:1.05rem; }
+  .code { font:1.15rem/1.8 ui-monospace,Menlo,monospace; background:#07131c; border:1px dashed var(--goud); border-radius:10px; padding:14px; letter-spacing:1px; word-break:break-word; }
+  button { font:inherit; cursor:pointer; border:1px solid var(--rand); background:#1b3a52; color:var(--tekst); border-radius:8px; padding:8px 14px; }
+  button:hover { border-color:var(--goud); }
+  button.actief { background:var(--goud); color:#1b1500; }
+  button.groot { background:var(--rood); border-color:var(--rood); }
+  input, textarea { font:inherit; font-family:ui-monospace,Menlo,monospace; background:#07131c; color:var(--tekst); border:1px solid var(--rand); border-radius:8px; padding:8px 10px; }
+  textarea { width:100%; min-height:70px; }
+  input.kort { width:90px; }
+  .rij { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:10px 0; }
+  details { margin-top:12px; } summary { cursor:pointer; color:var(--goud); }
+  .hint { border-left:3px solid var(--goud); padding-left:10px; margin:8px 0; color:var(--zacht); }
+  .melding { min-height:1.5em; margin-top:8px; font-weight:600; }
+  .goed { color:#6fe09a; } .fout { color:#ff8d9b; }
+  #boom { text-align:center; position:sticky; top:16px; }
+  #boom svg { width:100%; max-width:220px; }
+  .lamp { fill:#33495a; transition:fill .6s; }
+  .aan .lamp { animation:twinkel 1.4s infinite alternate; }
+  @keyframes twinkel { from { opacity:.55 } to { opacity:1 } }
+  #onthulling { text-align:center; }
+  #naam { font:700 3rem Georgia,serif; color:var(--goud); margin:16px 0; text-shadow:0 0 24px #f2c14e88; }
+  .klein { font-size:.9rem; color:var(--zacht); }
+  @media (max-width:760px) { main { grid-template-columns:1fr; } #boom { position:static; } }
+</style>
+</head>
+<body>
+<canvas id="sneeuw"></canvas>
+<header>
+  <h1>🎄 De Cryptowerkplaats van de Kerstman</h1>
+  <p>Een ondeugende elf heeft de naam van ons kerstrestaurant versleuteld! Kraak vier sloten om te ontdekken waar we gaan eten. Kies per level zelf het juiste algoritme uit de gereedschapskist.</p>
+</header>
+<main>
+  <aside id="boom" class="paneel"></aside>
+  <section id="spel"></section>
+</main>
+
+<script>
+// ======== HIER DE NAAM AANPASSEN ========
+const RESTAURANT = "De Watertoren";
+// Optioneel, bijv. "25 december om 18:00 uur"
+const WANNEER = "";
+// ========================================
+
+const ABC = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const schoon = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+const NAAM = schoon(RESTAURANT);
+
+const caesar = (t, n) => schoon(t).replace(/[A-Z]/g, c => ABC[(ABC.indexOf(c) + n % 26 + 26) % 26]);
+function vigenere(t, sleutel, richting) {
+  const k = schoon(sleutel).replace(/[^A-Z]/g, "");
+  if (!k) return "Vul eerst een sleutelwoord in.";
+  let i = 0;
+  return schoon(t).replace(/[A-Z]/g, c => caesar(c, richting * ABC.indexOf(k[i++ % k.length])));
+}
+function machtMod(g, e, m) {
+  let r = 1n; g %= m;
+  while (e > 0n) { if (e & 1n) r = r * g % m; g = g * g % m; e >>= 1n; }
+  return r;
+}
+// RSA: n = 11 x 17, e = 7, d = 23. Spaties en leestekens blijven staan.
+const rsaCode = [...NAAM].map(c => ABC.includes(c) ? String(machtMod(BigInt(ABC.indexOf(c) + 1), 7n, 187n)) : (c === " " ? "/" : c)).join(" · ");
+const letters = s => schoon(s).replace(/[^A-Z0-9]/g, "");
+
+const LEVELS = [
+  { titel:"Level 1 · De slee",
+    verhaal:"Op de bok van de slee ligt een briefje. De elf heeft alle letters een stukje opgeschoven. Op de rand staat gekrast: <em>“De nacht waarin de slee vertrekt.”</em>",
+    code: caesar("GOED GEDAAN. HET TOVERWOORD VOOR DE STAL IS RUDOLF", 24),
+    vraag:"Wat is het toverwoord voor de stal?", goed:["RUDOLF"],
+    hints:["Een beroemde Romeinse keizer schoof ook al met letters.","Gebruik Caesar. De verschuiving is een datum in december.","Caesar, ontsleutelen met verschuiving 24."],
+    leren:"<b>Caesar</b> schuift elke letter een vast aantal plekken op. Met 3 wordt A een D. Er zijn maar 25 mogelijkheden, dus je kunt ze allemaal proberen. Dat heet <i>brute force</i>." },
+  { titel:"Level 2 · De stal",
+    verhaal:"In de stal hangt een lei vol wartaal. Gewoon schuiven werkt niet meer: elke letter is <em>anders</em> verschoven. Gelukkig heb je een toverwoord.",
+    code: vigenere("MIJN GEHEIME GETAL IS VIJFTIEN. NEEM HET MEE NAAR DE SCHOORSTEEN. GROETJES, RUDOLF", "RUDOLF", 1),
+    vraag:"Wat is het geheime getal van Rudolf? (in cijfers)", goed:["15"],
+    hints:["Een Fransman bedacht een Caesar met een sleutelwoord.","Gebruik Vigenère.","Vigenère, sleutel RUDOLF."],
+    leren:"<b>Vigenère</b> gebruikt een sleutelwoord. Elke letter van het woord bepaalt een eigen verschuiving (A=0, B=1, …). Dezelfde letter wordt zo steeds iets anders. Eeuwenlang gold dit als onkraakbaar." },
+  { titel:"Level 3 · De schoorsteen",
+    verhaal:"De Kerstman en Rudolf roepen getallen door de schoorsteen. De elf hoort alles, en toch kennen alleen zij samen het geheim.<br>Jij bent Rudolf: je eigen geheime getal ken je nu.",
+    code:"Openbaar priemgetal p = 23<br>Openbaar grondtal g = 5<br>De Kerstman roept: A = 20",
+    vraag:"Welk gedeeld geheim hebben de Kerstman en Rudolf?", goed:["11"],
+    hints:["Twee heren, Diffie en Hellman, bedachten dit in 1976.","Het geheim is: wat de ander riep, tot de macht van jouw eigen geheime getal, modulo p.","Bereken 20 ^ 15 mod 23."],
+    leren:"<b>Diffie-Hellman</b>: beide partijen kiezen een geheim getal (a en b) en sturen g^a mod p en g^b mod p. Ieder verheft wat hij ontvangt tot zijn eigen geheim. Beiden krijgen g^(a×b) mod p. Een meeluisteraar kan dat bij grote getallen niet uitrekenen. Zo begint bijna elke https-verbinding.<br><br><b>Modulo</b> is de rest na delen: 17 mod 5 = 2." },
+  { titel:"Level 4 · De grote zak",
+    verhaal:"Op de zak zit een hangslot met twee getallen: <b>n = 187</b> en <b>e = 7</b>. Een label zegt: <em>“Het geheim uit de schoorsteen is een van mijn twee priemgetallen.”</em><br>Elk getal hieronder is één letter (A=1, B=2, … Z=26). Een / is een spatie.",
+    code: rsaCode,
+    vraag:"Waar gaan we eten?", goed:[letters(NAAM)],
+    hints:["n = p × q, en p ken je al. Bereken φ = (p−1) × (q−1).","p = 11, q = 17, φ = 160. Zoek d zodat (7 × d) mod 160 = 1.","d = 23. Bereken per getal: getal ^ 23 mod 187 en zet de uitkomst om naar een letter."],
+    leren:"<b>RSA</b> heeft een publieke sleutel (n, e) om te versleutelen en een privésleutel d om te ontsleutelen.<br>1. n = p × q<br>2. φ = (p−1) × (q−1)<br>3. d is het getal waarvoor (e × d) mod φ = 1<br>4. letter = code^d mod n<br><br>Echte RSA gebruikt priemgetallen van honderden cijfers. Dan kan niemand n meer ontbinden." }
+];
+
+const GEREEDSCHAP = {
+  atbash:  { naam:"Atbash", velden:[], run:(t) => schoon(t).replace(/[A-Z]/g, c => ABC[25 - ABC.indexOf(c)]) },
+  caesar:  { naam:"Caesar", velden:[["n","Verschuiving"]], run:(t,v) => caesar(t, -(parseInt(v.n) || 0)) },
+  omdraai: { naam:"Omdraaien", velden:[], run:(t) => [...t].reverse().join("") },
+  vigenere:{ naam:"Vigenère", velden:[["k","Sleutelwoord"]], run:(t,v) => vigenere(t, v.k || "", -1) },
+  base64:  { naam:"Base64", velden:[], run:(t) => { try { return atob(t.replace(/\s/g,"")); } catch { return "Dit is geen geldige Base64."; } } },
+  dh:      { naam:"Diffie-Hellman", reken:true },
+  rsa:     { naam:"RSA", reken:true }
+};
+
+const UITLEG = {
+  atbash: { wat:"Het alfabet wordt gespiegeld: A wordt Z, B wordt Y, C wordt X, enzovoort. Er is geen sleutel.",
+    voorbeeld:"KERST → PVIHG", stappen:["Plak de geheime tekst in het vak.","Klik op Ontsleutel."], weetje:"Atbash werd al in het oude Hebreeuws gebruikt." },
+  caesar: { wat:"Elke letter is een vast aantal plekken opgeschoven in het alfabet. Na Z begin je weer bij A.",
+    voorbeeld:"Verschuiving 3: KERST → NHUVW", stappen:["Plak de geheime tekst in het vak.","Vul in hoeveel plekken er geschoven is.","Klik op Ontsleutel. Geen leesbare tekst? Probeer een ander getal."], weetje:"Julius Caesar schreef zo berichten aan zijn legers." },
+  omdraai: { wat:"De tekst staat achterstevoren. Er is geen sleutel.",
+    voorbeeld:"KERST → TSREK", stappen:["Plak de tekst in het vak.","Klik op Ontsleutel."], weetje:"Leonardo da Vinci schreef veel van zijn notities in spiegelschrift." },
+  vigenere: { wat:"Een Caesar die per letter een andere verschuiving gebruikt. Het sleutelwoord bepaalt die: A=0, B=1, C=2, … Is het woord op, dan begin je er weer vooraan mee.",
+    voorbeeld:"Sleutel SLEE: KERST → CPVWL", stappen:["Plak de geheime tekst in het vak.","Vul het sleutelwoord in.","Klik op Ontsleutel."], weetje:"Het duurde ongeveer 300 jaar voordat iemand een goede manier vond om dit te kraken." },
+  base64: { wat:"Geen echte versleuteling, maar een andere schrijfwijze die computers gebruiken. Iedereen kan het terugdraaien. Je herkent het aan de mix van hoofdletters, kleine letters en cijfers, soms met = aan het eind.",
+    voorbeeld:"S0VSU1Q= → KERST", stappen:["Plak de code in het vak.","Klik op Ontsleutel."], weetje:"Bijlagen in e-mail worden zo verstuurd." },
+  dh: { wat:"Een manier om samen een geheim getal af te spreken terwijl iedereen mag meeluisteren. Beiden kennen p en g. Ieder kiest een eigen geheim getal en roept alleen de uitkomst van g ^ geheim mod p.",
+    voorbeeld:"p=11, g=2. Jij kiest 3 en roept 2^3 mod 11 = 8. Ik kies 4 en roep 2^4 mod 11 = 5. Jij rekent 5^3 mod 11 = 4, ik reken 8^4 mod 11 = 4. Ons geheim is 4!",
+    stappen:["Zoek op wat de ander geroepen heeft.","Zoek je eigen geheime getal en het priemgetal p.","Reken uit: (wat de ander riep) ^ (jouw geheim) mod p."], weetje:"Je browser doet dit bijna elke keer als je een https-site opent." },
+  rsa: { wat:"Versleutelen doe je met een openbare sleutel (n en e), ontsleutelen kan alleen met de geheime sleutel d. Die vind je als je weet uit welke twee priemgetallen n bestaat.",
+    voorbeeld:"n=33 (3 × 11) en e=3. φ = 2 × 10 = 20. d=7, want 3 × 7 = 21 en 21 mod 20 = 1. De code 27 wordt 27^7 mod 33 = 3, dus de letter C.",
+    stappen:["Deel n door het priemgetal dat je kent. Zo vind je het andere.","Bereken φ = (p − 1) × (q − 1).","Zoek d: probeer getallen tot (e × d) mod φ = 1.","Bereken voor elk codegetal: code ^ d mod n.","Zet elke uitkomst om in een letter (A=1, B=2, …)."], weetje:"RSA is genoemd naar de bedenkers Rivest, Shamir en Adleman (1977)." }
+};
+const uitleg = k => { const u = UITLEG[k]; return `<div class="hint"><p><b>Wat is het?</b> ${u.wat}</p><p><b>Voorbeeld:</b> ${u.voorbeeld}</p><b>Zo gebruik je het:</b><ol>${u.stappen.map(s => `<li>${s}</li>`).join("")}</ol><p>💡 ${u.weetje}</p></div>`; };
+
+const SLEUTEL = "kerstcrypto:" + letters(NAAM);
+let level = 0;
+try { level = Number(localStorage.getItem(SLEUTEL)) || 0; } catch {}
+let hintsOpen = 0, tool = null;
+const $ = id => document.getElementById(id);
+
+function tekenBoom() {
+  const lampen = [[[100,42],[88,62],[112,68]], [[76,96],[104,92],[128,104]], [[62,132],[96,128],[130,138],[146,140]], [[48,174],[80,164],[112,176],[146,170]]];
+  const kleur = ["#f2c14e","#ff5c6c","#5cc8ff","#6fe09a"];
+  $("boom").innerHTML = `<svg viewBox="0 0 200 230" role="img" aria-label="Kerstboom: ${level} van 4 sloten gekraakt">
+    <rect x="88" y="190" width="24" height="30" fill="#6b4226"/>
+    <path d="M100 22 L142 82 H122 L156 122 H134 L170 158 H146 L184 195 H16 L54 158 H30 L66 122 H44 L78 82 H58 Z" fill="#1f6b45"/>
+    ${lampen.map((rij,i) => `<g class="${i < level ? "aan" : ""}">${rij.map(([x,y]) => `<circle class="lamp" cx="${x}" cy="${y}" r="6" ${i < level ? `style="fill:${kleur[i]}"` : ""}/>`).join("")}</g>`).join("")}
+    <text x="100" y="24" text-anchor="middle" font-size="28" fill="${level >= 4 ? "#f2c14e" : "#33495a"}">★</text>
+  </svg><div>${Math.min(level,4)} van 4 sloten gekraakt</div>
+  <p><button id="opnieuw">Opnieuw beginnen</button></p>`;
+  $("opnieuw").onclick = () => { if (confirm("Alle voortgang wissen?")) ga(0); };
+}
+
+function ga(n) {
+  level = n; hintsOpen = 0; tool = null;
+  try { localStorage.setItem(SLEUTEL, n); } catch {}
+  tekenBoom(); teken(); window.scrollTo({ top:0, behavior:"smooth" });
+}
+
+function teken() {
+  if (level >= 4) return onthul();
+  const L = LEVELS[level];
+  $("spel").innerHTML = `
+    <div class="paneel"><h2>${L.titel}</h2><p>${L.verhaal}</p><div class="code">${L.code}</div>
+      <details><summary>📚 Hoe werkt dit? (uitleg over het algoritme van dit level — verklapt welk het is)</summary><p>${L.leren}</p></details></div>
+    <div class="paneel"><h3>🧰 Gereedschapskist</h3>
+      <div class="rij">${Object.entries(GEREEDSCHAP).map(([k,g]) => `<button data-tool="${k}">${g.naam}</button>`).join("")}</div>
+      <div id="werkbank" class="klein">Kies een gereedschap.</div></div>
+    <div class="paneel"><h3>🔓 ${L.vraag}</h3>
+      <form id="slot" class="rij"><input id="antwoord" autocomplete="off" aria-label="Antwoord"><button class="groot">Open het slot</button></form>
+      <div id="melding" class="melding" aria-live="polite"></div>
+      <button id="hintknop" type="button">💡 Hint (0/3)</button><div id="hints"></div></div>`;
+  document.querySelectorAll("[data-tool]").forEach(b => b.onclick = () => kies(b.dataset.tool));
+  $("slot").onsubmit = e => {
+    e.preventDefault();
+    if (L.goed.includes(letters($("antwoord").value))) {
+      $("melding").innerHTML = `<span class="goed">Klik! Het slot springt open. 🎉</span> <button type="button" id="verder">Verder →</button>`;
+      $("verder").onclick = () => ga(level + 1);
+    } else $("melding").innerHTML = `<span class="fout">Het slot blijft dicht. De elf giechelt.</span>`;
+  };
+  $("hintknop").onclick = () => {
+    if (hintsOpen >= 3) return;
+    $("hints").insertAdjacentHTML("beforeend", `<div class="hint">${L.hints[hintsOpen++]}</div>`);
+    $("hintknop").textContent = `💡 Hint (${hintsOpen}/3)`;
+  };
+}
+
+function kies(k) {
+  tool = k;
+  document.querySelectorAll("[data-tool]").forEach(b => b.classList.toggle("actief", b.dataset.tool === k));
+  const g = GEREEDSCHAP[k], W = $("werkbank");
+  W.className = "";
+  if (!g.reken) {
+    const start = level < 2 ? LEVELS[level].code : "";
+    W.innerHTML = `<textarea id="invoer" aria-label="Tekst om te ontsleutelen">${start}</textarea>
+      <div class="rij">${g.velden.map(([id,l]) => `<label>${l}: <input id="v-${id}" class="${id === "n" ? "kort" : ""}" ${id === "n" ? 'type="number"' : ""}></label>`).join("")}<button id="draai">Ontsleutel</button></div>
+      <div class="code" id="uit">…</div>${uitleg(k)}`;
+    $("draai").onclick = () => {
+      const v = Object.fromEntries(g.velden.map(([id]) => [id, $("v-" + id).value]));
+      $("uit").textContent = g.run($("invoer").value, v);
+    };
+    return;
+  }
+  const macht = `<div class="rij"><input id="m-g" class="kort" aria-label="grondtal"> <span>tot de macht</span> <input id="m-e" class="kort" aria-label="exponent"> <span>mod</span> <input id="m-m" class="kort" aria-label="modulus"> <button id="m-knop">=</button> <b id="m-uit"></b></div>`;
+  const keer = k === "rsa" ? `<p>Zoekhulp voor d:</p><div class="rij">(<input id="k-a" class="kort" aria-label="e"> × <input id="k-b" class="kort" aria-label="d">) mod <input id="k-m" class="kort" aria-label="phi"> <button id="k-knop">=</button> <b id="k-uit"></b></div>
+    <p>Getal naar letter:</p><div class="rij"><input id="l-n" class="kort" type="number" min="1" max="26" aria-label="getal"> <b id="l-uit"></b></div>` : "";
+  W.innerHTML = `${uitleg(k)}<p><b>${g.naam}-rekenmachine.</b> Welke getallen waar horen, mag je zelf uitzoeken.</p>${macht}${keer}`;
+  const getal = id => { const s = $(id).value.trim(); return /^\d{1,12}$/.test(s) ? BigInt(s) : null; };
+  $("m-knop").onclick = () => {
+    const [a,b,m] = ["m-g","m-e","m-m"].map(getal);
+    $("m-uit").textContent = a === null || b === null || !m ? "vul drie hele getallen in" : machtMod(a,b,m);
+  };
+  if (k === "rsa") {
+    $("k-knop").onclick = () => {
+      const [a,b,m] = ["k-a","k-b","k-m"].map(getal);
+      $("k-uit").textContent = a === null || b === null || !m ? "vul drie hele getallen in" : a * b % m;
+    };
+    $("l-n").oninput = () => { $("l-uit").textContent = ABC[$("l-n").value - 1] || ""; };
+  }
+}
+
+function onthul() {
+  $("spel").innerHTML = `<div class="paneel" id="onthulling"><h2>🎅 Alle sloten zijn gekraakt!</h2><p>We gaan eten bij…</p>
+    <div id="naam"></div><p id="wanneer"></p><p>Fijne kerst en eet smakelijk! 🍽️✨</p></div>`;
+  $("naam").textContent = RESTAURANT;
+  $("wanneer").textContent = WANNEER;
+  for (let i = 0; i < 8; i++) setTimeout(vuurwerk, i * 450);
+}
+
+// Sneeuw en vuurwerk
+const doek = $("sneeuw"), ctx = doek.getContext("2d");
+const maat = () => { doek.width = innerWidth; doek.height = innerHeight; };
+addEventListener("resize", maat); maat();
+const vlokken = Array.from({ length:120 }, () => ({ x:Math.random(), y:Math.random(), r:Math.random()*2+1 }));
+let vonken = [];
+function vuurwerk() {
+  const x = Math.random()*doek.width, y = Math.random()*doek.height*.6, h = Math.random()*360;
+  for (let i = 0; i < 60; i++) { const a = Math.random()*6.283, s = Math.random()*4+1; vonken.push({ x, y, vx:Math.cos(a)*s, vy:Math.sin(a)*s, t:70, h }); }
+}
+(function beweeg() {
+  ctx.clearRect(0,0,doek.width,doek.height);
+  ctx.fillStyle = "#ffffffaa";
+  for (const v of vlokken) {
+    v.y = (v.y + v.r*.0006) % 1; v.x = (v.x + Math.sin(v.y*20)*.0002 + 1) % 1;
+    ctx.beginPath(); ctx.arc(v.x*doek.width, v.y*doek.height, v.r, 0, 6.283); ctx.fill();
+  }
+  vonken = vonken.filter(p => --p.t > 0);
+  for (const p of vonken) { p.x += p.vx; p.y += p.vy; p.vy += .05; ctx.fillStyle = `hsla(${p.h},90%,65%,${p.t/70})`; ctx.fillRect(p.x,p.y,3,3); }
+  requestAnimationFrame(beweeg);
+})();
+
+tekenBoom(); teken();
+</script>
+</body>
+</html>
